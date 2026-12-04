@@ -77,15 +77,31 @@ cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release \
 step "Building (Release)"
 cmake --build "$BUILD_DIR" --config Release
 
-APP="$BUILD_DIR/StudyPlayer.app"
+APP="$repo/$BUILD_DIR/StudyPlayer.app"
 if [[ ! -d "$APP" ]]; then
     echo "App bundle not found at $APP (is MACOSX_BUNDLE set?)" >&2
     exit 1
 fi
 
 # ---------- 4. deploy Qt frameworks ----------
+# 必须传绝对路径：macdeployqt 内部用 otool 分析二进制，
+# 相对路径在部分 macOS 版本上会导致 "Could not parse otool output"。
 step "Deploying Qt frameworks (macdeployqt)"
-"$QT_PATH/bin/macdeployqt" "$APP" -always-overwrite
+if ! "$QT_PATH/bin/macdeployqt" "$APP" -always-overwrite -verbose=2; then
+    echo "macdeployqt failed, retrying once (known otool/QProcess race in Qt 5.15)..." >&2
+    "$QT_PATH/bin/macdeployqt" "$APP" -always-overwrite -verbose=2
+fi
+
+# 自检：框架必须真的拷进 bundle，否则宁可失败也不要产出假包
+if [[ ! -d "$APP/Contents/Frameworks/QtCore.framework" ]]; then
+    echo "ERROR: Qt frameworks were not embedded into the bundle." >&2
+    echo "Contents/Frameworks:" >&2
+    ls -la "$APP/Contents" >&2 || true
+    ls -la "$APP/Contents/Frameworks" 2>/dev/null >&2 || true
+    exit 1
+fi
+echo "    app size: $(du -sh "$APP" | cut -f1)"
+echo "    frameworks: $(ls "$APP/Contents/Frameworks" | wc -l | tr -d ' ')"
 
 # ---------- 5. sign ----------
 step "Signing (identity: $SIGN_IDENTITY)"
@@ -94,8 +110,8 @@ codesign --verify --deep --strict --verbose=1 "$APP"
 
 # ---------- 6. dmg ----------
 step "Building dmg"
-mkdir -p "$DIST_DIR"
-DMG="$DIST_DIR/StudyPlayer-$VERSION.dmg"
+mkdir -p "$repo/$DIST_DIR"
+DMG="$repo/$DIST_DIR/StudyPlayer-$VERSION.dmg"
 rm -f "$DMG"
 
 STAGE="$(mktemp -d)"
@@ -104,4 +120,12 @@ ln -s /Applications "$STAGE/Applications"     # drag-to-install layout
 hdiutil create -volname "StudyPlayer" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
 
-printf '\nDone.\n  app : %s\n  dmg : %s\n' "$APP" "$DMG"
+# 自检：dmg 太小说明内容没打进去
+DMG_BYTES=$(stat -f%z "$DMG")
+if [[ "$DMG_BYTES" -lt 1048576 ]]; then
+    echo "ERROR: dmg is only $DMG_BYTES bytes - packaging clearly failed." >&2
+    exit 1
+fi
+
+printf '\nDone.\n  app : %s (%s)\n  dmg : %s (%s)\n' \
+    "$APP" "$(du -sh "$APP" | cut -f1)" "$DMG" "$(du -sh "$DMG" | cut -f1)"
