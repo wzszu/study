@@ -114,6 +114,56 @@ powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
   - `StudyPlayer-windows-x64-installer`：安装包，装完即可双击 .mp4 打开
 - 版本号：工作流里的 `APP_VERSION`（通过 `/DAppVersion` 传给 Inno Setup）
 
+## 双击 .mp4 打开（macOS）
+
+macOS 没有注册表，机制完全不同：
+
+| | Windows | macOS |
+|---|---|---|
+| 关联声明在哪 | 注册表 `HKCU\Software\Classes\.mp4` | `.app/Contents/Info.plist` 的 `CFBundleDocumentTypes` |
+| 声明什么 | 扩展名 → ProgID → 命令行 | 文档类型（UTI，如 `public.mpeg-4`）→ 角色/优先级 |
+| 怎么把路径给程序 | 命令行参数 `"%1"` | **`QFileOpenEvent` 事件**（不是参数） |
+| 程序已在运行时 | 会起第二个进程，靠 IPC 转交 | LaunchServices 直接把事件投给已运行实例，**天然单实例** |
+| 用什么工具写关联 | 安装包 / 脚本 / `reg add` | 安装包里的 Info.plist；用户用「打开方式」确认默认 |
+
+代码里对应两处：
+
+- [packaging/macos/Info.plist](packaging/macos/Info.plist)：声明 `public.mpeg-4` / `public.movie`，
+  `LSHandlerRank=Alternate`（出现在「打开方式」中，不强抢默认）
+- [src/main.cpp](src/main.cpp)：`Application` 子类拦截 `QFileOpenEvent`，把文件路径
+  转给与 Windows 相同的 `deliverToQml()` 流程（界面未就绪时同样先缓存）
+
+### 构建与运行
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/Qt/5.15.2/clang_64"
+cmake --build build
+open build/StudyPlayer.app            # 直接启动
+open -a build/StudyPlayer.app "/path/to/video.mp4"   # 模拟双击投递文件
+```
+
+### 设为 .mp4 默认打开方式
+
+1. 把 `StudyPlayer.app` 拖进「应用程序」文件夹（LaunchServices 需要它有个稳定的位置）
+2. Finder 里右键任意 .mp4 → **打开方式** → **其他…** → 选中 StudyPlayer.app →
+   勾选「始终以此方式打开」
+3. 之后双击 .mp4 即由本程序打开；程序已运行时是切到前台并直接播放，不会新开实例
+
+> 本地自编译的 .app 未签名，首次运行若被 Gatekeeper 拦截：
+> 右键 → 打开，或在「系统设置 → 隐私与安全性」里点「仍要打开」。
+> 对外分发时需要 Developer ID 签名 + notarization。
+
+### 打包（macdeployqt）
+
+macOS 上打包由 `macdeployqt` 完成（对应 Windows 的 `windeployqt` + Inno）：
+
+```bash
+macdeployqt build/StudyPlayer.app -dmg
+# 产出 build/StudyPlayer.dmg；双击挂载后拖进 Applications 即可
+```
+
+> 注意：本项目 CI 目前只覆盖 Windows；macOS 构建/打包需要一台 Mac（或 macOS runner）。
+
 ## 本地打包（不走 GitHub，适合网络慢的环境）
 
 一键脚本，效果与 CI 完全相同：CMake 编译 → `windeployqt` → zip →（可选）Inno 安装包。

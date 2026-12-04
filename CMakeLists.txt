@@ -22,14 +22,24 @@ endif()
 # 需要安装 Qt 5 的 Multimedia 模块（播放器依赖它）
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
 
-# WIN32：生成 Windows GUI 子系统程序（而不是控制台程序），
-# 否则双击 exe 会额外弹出一个黑色命令行窗口。
-add_executable(StudyPlayer WIN32
+# WIN32：Windows 上生成 GUI 子系统程序，双击不弹控制台黑框。
+# MACOSX_BUNDLE：macOS 上生成 .app 包，双击文件关联才可能生效（需要 bundle + Info.plist）。
+add_executable(StudyPlayer WIN32 MACOSX_BUNDLE
     src/main.cpp
     src/singleinstance.cpp
     src/singleinstance.h
     qml.qrc
 )
+
+if (APPLE)
+    # Info.plist 声明了 .mp4（UTI public.mpeg-4）关联，等价于 Windows 的注册表
+    set_target_properties(StudyPlayer PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist"
+        MACOSX_BUNDLE_BUNDLE_NAME "StudyPlayer"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.wzszu.studyplayer"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
+    )
+endif()
 
 target_link_libraries(StudyPlayer PRIVATE
     Qt5::Core

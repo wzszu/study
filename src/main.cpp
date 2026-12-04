@@ -6,7 +6,37 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <functional>
+
 #include "singleinstance.h"
+
+#ifdef Q_OS_MACOS
+#include <QEvent>
+#include <QFileOpenEvent>
+
+// macOS 上「双击文件」不是命令行参数：LaunchServices 会把文件投递成
+// QFileOpenEvent 事件（程序已运行时也一样，不会再起第二个进程）。
+// 所以这里子类化 QGuiApplication 拦截该事件，再转交给同一个处理流程。
+class Application : public QGuiApplication
+{
+public:
+    using QGuiApplication::QGuiApplication;
+
+    std::function<void(const QString &)> fileOpenHandler;
+
+protected:
+    bool event(QEvent *e) override
+    {
+        if (e->type() == QEvent::FileOpen) {
+            const auto *openEvent = static_cast<QFileOpenEvent *>(e);
+            if (fileOpenHandler)
+                fileOpenHandler(openEvent->file());
+            return true;
+        }
+        return QGuiApplication::event(e);
+    }
+};
+#endif
 
 // 从命令行参数里取第一个真实存在的文件路径。
 // 双击关联文件时，Windows 会用 `StudyPlayer.exe "C:\path\to\video.mp4"` 启动本程序，
@@ -40,7 +70,11 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationDomain("wzszu.github.io");
     QCoreApplication::setApplicationName("StudyPlayer");
 
+#ifdef Q_OS_MACOS
+    Application app(argc, argv);
+#else
     QGuiApplication app(argc, argv);
+#endif
 
     const QString startupFile = startupFileFromArgs();
 
@@ -79,6 +113,16 @@ int main(int argc, char *argv[])
                              hasPendingFile = true;
                          }
                      });
+
+#ifdef Q_OS_MACOS
+    // 双击文件 / open -a StudyPlayer.app xxx.mp4：LaunchServices 投递 QFileOpenEvent
+    app.fileOpenHandler = [&pendingFile, &hasPendingFile, &deliverToQml](const QString &path) {
+        if (!deliverToQml(path)) {
+            pendingFile = path;
+            hasPendingFile = true;
+        }
+    };
+#endif
 
     const QUrl url(QStringLiteral("qrc:/qml/Main.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app,
