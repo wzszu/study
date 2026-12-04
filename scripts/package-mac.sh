@@ -14,6 +14,7 @@
 #   BUILD_DIR      build directory (default build-mac)
 #   DIST_DIR       output directory (default dist-mac)
 #   SIGN_IDENTITY  codesign identity; default "-" (ad-hoc, runs locally only)
+#   ARCH           target arch; default: detected from the Qt libs (Qt 5.15.2 clang_64 = x86_64)
 #
 # Requires: Xcode command line tools, CMake >= 3.16, Qt 5.15.x for macOS.
 
@@ -48,9 +49,30 @@ if [[ -z "${QT_PATH:-}" || ! -x "$QT_PATH/bin/qmake" ]]; then
 fi
 echo "    Qt: $QT_PATH ($("$QT_PATH/bin/qmake" -query QT_VERSION))"
 
-# ---------- 2. configure + build ----------
+# ---------- 2. target architecture (must match Qt) ----------
+# Qt 5.15.2 官方 clang_64 只有 x86_64；Apple Silicon 上必须按 x86_64 编译，
+# 否则链接时报 "symbol(s) not found for architecture arm64"。
+step "Determining target architecture"
+QT_CORE="$QT_PATH/lib/QtCore.framework/Versions/5/QtCore"
+[[ -f "$QT_CORE" ]] || QT_CORE="$QT_PATH/lib/libQt5Core.dylib"
+QT_ARCHS=""
+if [[ -f "$QT_CORE" ]] && command -v lipo >/dev/null 2>&1; then
+    QT_ARCHS="$(lipo -archs "$QT_CORE" 2>/dev/null || true)"
+fi
+if [[ -n "${ARCH:-}" ]]; then
+    TARGET_ARCH="$ARCH"
+elif [[ -n "$QT_ARCHS" && "$QT_ARCHS" != *" "* ]]; then
+    TARGET_ARCH="$QT_ARCHS"          # Qt 是单一架构：跟随它
+else
+    TARGET_ARCH="$(uname -m)"        # Qt 是通用二进制或探测失败：用本机架构
+fi
+echo "    Qt archs: ${QT_ARCHS:-unknown} -> target: $TARGET_ARCH"
+
+# ---------- 3. configure + build ----------
 step "Configuring (CMake)"
-cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PATH"
+cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_PREFIX_PATH="$QT_PATH" \
+      -DCMAKE_OSX_ARCHITECTURES="$TARGET_ARCH"
 
 step "Building (Release)"
 cmake --build "$BUILD_DIR" --config Release
@@ -61,16 +83,16 @@ if [[ ! -d "$APP" ]]; then
     exit 1
 fi
 
-# ---------- 3. deploy Qt frameworks ----------
+# ---------- 4. deploy Qt frameworks ----------
 step "Deploying Qt frameworks (macdeployqt)"
 "$QT_PATH/bin/macdeployqt" "$APP" -always-overwrite
 
-# ---------- 4. sign ----------
+# ---------- 5. sign ----------
 step "Signing (identity: $SIGN_IDENTITY)"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=1 "$APP"
 
-# ---------- 5. dmg ----------
+# ---------- 6. dmg ----------
 step "Building dmg"
 mkdir -p "$DIST_DIR"
 DMG="$DIST_DIR/StudyPlayer-$VERSION.dmg"
