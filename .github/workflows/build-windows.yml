@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  QT_VERSION: '5.15.2'
+  QT_ARCH: 'win64_msvc2019_64'
+  QT_ROOT: 'C:\Qt'
+
 jobs:
   build:
     runs-on: windows-latest
@@ -14,33 +19,50 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 固定 Python 3.12：runner 默认的 3.15 太新，aqtinstall/py7zr 尚不兼容
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install Qt 5.15.2
-        uses: jurplel/install-qt-action@v4
+      - name: Install aqtinstall
+        run: |
+          python -V
+          python -m pip install --upgrade pip
+          python -m pip install "aqtinstall==3.2.1"
+
+      - name: Cache Qt
+        id: cache-qt
+        uses: actions/cache@v4
         with:
-          version: '5.15.2'
-          host: 'windows'
-          target: 'desktop'
-          arch: 'win64_msvc2019_64'
-          modules: 'qtdeclarative qtmultimedia'
-          cache: true
-          setup-python: 'false'
+          path: C:\Qt
+          key: qt-${{ env.QT_VERSION }}-${{ env.QT_ARCH }}-v1
+
+      - name: Install Qt
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} ${{ env.QT_ARCH }} -O ${{ env.QT_ROOT }} -m qtmultimedia
+
+      - name: Set Qt environment
+        shell: pwsh
+        run: |
+          $qtDir = "$env:QT_ROOT\$env:QT_VERSION\msvc2019_64"
+          if (!(Test-Path "$qtDir\bin\qmake.exe")) {
+            throw "Qt 安装目录不完整: $qtDir"
+          }
+          "CMAKE_PREFIX_PATH=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/msvc2019_64"
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --config Release
 
       - name: Deploy Qt dependencies
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build/StudyPlayer.exe dist/
+          Copy-Item build/Release/StudyPlayer.exe dist/
           windeployqt --release --compiler-runtime --qmldir qml dist/StudyPlayer.exe
 
       - name: Package zip
