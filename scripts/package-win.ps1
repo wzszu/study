@@ -90,10 +90,17 @@ try {
         Write-Host "Installer skipped (-SkipInstaller)." -ForegroundColor Yellow
     } else {
         Step "Building installer (Inno Setup)"
-        $iscc = @(
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
-        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        # Accept any installed version (6 or 7), prefer the newest
+        $isccItems = @()
+        foreach ($base in @("${env:ProgramFiles(x86)}", $env:ProgramFiles)) {
+            if (-not $base) { continue }
+            $isccItems += Get-ChildItem -Path (Join-Path $base "Inno Setup *\ISCC.exe") -ErrorAction SilentlyContinue
+        }
+        $iscc = $isccItems | Sort-Object {
+            $folder = Split-Path $_.FullName -Parent | Split-Path -Leaf
+            if ($folder -match '(\d+)') { [int]$matches[1] } else { 0 }
+        } -Descending | Select-Object -First 1
+        if ($iscc) { $iscc = $iscc.FullName }
 
         if (-not $iscc) {
             Write-Host ""

@@ -8,7 +8,7 @@
 ;   1. Build & deploy first so that ..\dist contains StudyPlayer.exe + Qt DLLs:
 ;        cmake --build build
 ;        windeployqt --release --compiler-runtime --qmldir qml dist\StudyPlayer.exe
-;   2. Compile this script with Inno Setup 6 (ISCC.exe packaging\StudyPlayer.iss)
+;   2. Compile this script with Inno Setup 6 or 7 (ISCC.exe packaging\StudyPlayer.iss)
 ;
 ; Per-user install (no admin prompt) -> HKA means HKEY_CURRENT_USER.
 

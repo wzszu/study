@@ -138,7 +138,8 @@ powershell -ExecutionPolicy Bypass -File scripts\package-win.ps1 -Version 0.2.0 
 产物：
 
 - `StudyPlayer-windows-x64.zip` —— 解压即用
-- `dist-installer\StudyPlayer-<版本>-setup.exe` —— 需要先装 Inno Setup 6：
+- `dist-installer\StudyPlayer-<版本>-setup.exe` —— 需要先装 Inno Setup（6 或 7 均可，
+  脚本会自动选已安装的最高版本）：
   ```powershell
   winget install -e --id JRSoftware.InnoSetup
   ```
