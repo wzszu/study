@@ -38,9 +38,11 @@ jobs:
           path: C:\Qt
           key: qt-${{ env.QT_VERSION }}-${{ env.QT_ARCH }}-v1
 
+      # 注意：Qt 5 的 qtmultimedia / qtdeclarative 都包含在 base 包内，
+      # 不能作为独立模块用 -m 指定（Qt 6 才是独立模块，5.15.2 会报"模块不可用"）
       - name: Install Qt
         if: steps.cache-qt.outputs.cache-hit != 'true'
-        run: python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} ${{ env.QT_ARCH }} -O ${{ env.QT_ROOT }} -m qtmultimedia
+        run: python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} ${{ env.QT_ARCH }} -O ${{ env.QT_ROOT }}
 
       - name: Set Qt environment
         shell: pwsh
@@ -48,6 +50,9 @@ jobs:
           $qtDir = "$env:QT_ROOT\$env:QT_VERSION\msvc2019_64"
           if (!(Test-Path "$qtDir\bin\qmake.exe")) {
             throw "Qt 安装目录不完整: $qtDir"
+          }
+          if (!(Test-Path "$qtDir\plugins\mediaservice")) {
+            throw "缺少 Multimedia 插件: $qtDir\plugins\mediaservice"
           }
           "CMAKE_PREFIX_PATH=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
