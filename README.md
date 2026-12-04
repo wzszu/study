@@ -153,16 +153,48 @@ open -a build/StudyPlayer.app "/path/to/video.mp4"   # 模拟双击投递文件
 > 右键 → 打开，或在「系统设置 → 隐私与安全性」里点「仍要打开」。
 > 对外分发时需要 Developer ID 签名 + notarization。
 
-### 打包（macdeployqt）
+### 打包（脚本 / macdeployqt）
 
-macOS 上打包由 `macdeployqt` 完成（对应 Windows 的 `windeployqt` + Inno）：
+一条命令完成：编译 → `macdeployqt` 拷入 Qt 框架 → 签名 → 打 DMG。
 
 ```bash
-macdeployqt build/StudyPlayer.app -dmg
-# 产出 build/StudyPlayer.dmg；双击挂载后拖进 Applications 即可
+./scripts/package-mac.sh
+# 或指定参数
+QT_PATH=~/Qt/5.15.2/clang_64 VERSION=0.2.0 ./scripts/package-mac.sh
+
+# 有 Developer ID 证书时（可分发，避免 Gatekeeper 拦截）
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" ./scripts/package-mac.sh
 ```
 
-> 注意：本项目 CI 目前只覆盖 Windows；macOS 构建/打包需要一台 Mac（或 macOS runner）。
+产物：
+
+- `build-mac/StudyPlayer.app`
+- `dist-mac/StudyPlayer-0.1.0.dmg`（内含 app + 「Applications」快捷方式，拖拽安装）
+
+手工等价步骤：
+
+```bash
+cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QTDIR"
+cmake --build build-mac
+"$QTDIR/bin/macdeployqt" build-mac/StudyPlayer.app -always-overwrite
+codesign --force --deep --sign - build-mac/StudyPlayer.app     # 本地自测用 ad-hoc 签名
+hdiutil create -volname StudyPlayer -srcfolder <含 .app 与 Applications 链接的目录> -ov -format UDZO StudyPlayer.dmg
+```
+
+### 分发到别人的 Mac 上需要什么
+
+| 场景 | 做法 |
+|---|---|
+| 只在自己机器跑 | ad-hoc 签名（默认 `-`），首次右键 → 打开 |
+| 发给别人（推荐） | Apple 开发者账号的 **Developer ID** 证书签名 + **notarization（公证）**，否则对方会看到「无法验证开发者」 |
+| 公证 | `xcrun notarytool submit xxx.dmg --apple-id <id> --team-id <team> --password <app 专用密码> --wait`，成功后 `xcrun stapler staple xxx.dmg` |
+
+其他注意点：
+
+- **架构**：Qt 5.15.2 的 `clang_64` 是 x86_64，在 Apple Silicon 上通过 Rosetta 2 运行；
+  原生 arm64/通用二进制需要 Qt 6 或自行编译 Qt 5.15。
+- Qt 5.15 官方安装器在 macOS 上同样需要登录 Qt 账号；用过之后脚本会自动找到 `~/Qt/5.15.2/clang_64`。
+- 本项目 CI 目前只覆盖 Windows；macOS 构建需要一台 Mac（或 macOS runner）。
 
 ## 本地打包（不走 GitHub，适合网络慢的环境）
 

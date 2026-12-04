@@ -10,7 +10,9 @@ CMakeLists.txt.user
 # 打包产物
 dist/
 dist-installer/
+dist-mac/
 *.zip
+*.dmg
 
 # 系统文件
 .DS_Store
