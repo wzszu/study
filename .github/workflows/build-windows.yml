@@ -57,17 +57,23 @@ jobs:
           "CMAKE_PREFIX_PATH=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
+      # 用 vswhere 自动定位 MSVC，避免硬编码 Visual Studio 生成器/路径
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/msvc2019_64"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/msvc2019_64"
 
       - name: Build
-        run: cmake --build build --config Release
+        run: cmake --build build
 
       - name: Deploy Qt dependencies
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build/Release/StudyPlayer.exe dist/
+          Copy-Item build/StudyPlayer.exe dist/
           windeployqt --release --compiler-runtime --qmldir qml dist/StudyPlayer.exe
 
       - name: Package zip
