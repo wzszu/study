@@ -53,6 +53,34 @@ cmake -B build -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/mingw81_64"
 cmake --build build
 ```
 
+## 双击 .mp4 打开（Windows）
+
+程序支持从命令行接收文件路径：双击关联的 .mp4 时，资源管理器会用
+`StudyPlayer.exe "C:\xx\video.mp4"` 启动程序，`main.cpp` 取出 `argv[1]`
+并通过 `startupFile` 传给 QML 自动播放。
+
+**本地开发验证**（不注册关联也能测）：
+
+```bash
+build\StudyPlayer.exe "C:\path\to\video.mp4"
+```
+
+**注册文件关联**（只写当前用户 `HKCU`，不需要管理员）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\register-file-association.ps1 -ExePath "E:\study\build\StudyPlayer.exe"
+```
+
+卸载关联：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
+```
+
+> Windows 10/11 对 .mp4 这类常见扩展名有「用户默认应用（UserChoice）」保护。
+> 若双击仍打开别的播放器：右键 → 打开方式 → 选择其他应用 → StudyPlayer →
+> 勾选「始终使用此应用」，只需设置一次。
+
 ## CI/CD 自动打包
 
 使用 GitHub Actions，在每次 push / PR / 手动触发时自动在 Windows 上完成：安装 Qt 5.15.2 → CMake 编译 → `windeployqt` 收集依赖 → 打包 zip → 上传 artifact。

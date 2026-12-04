@@ -30,6 +30,12 @@ ApplicationWindow {
         player.play()
     }
 
+    // 双击关联文件启动时，startupFile 由 C++ 注入（file:// URL）；正常启动为空
+    Component.onCompleted: {
+        if (startupFile && startupFile.length > 0)
+            loadFile(startupFile)
+    }
+
     // ---- 播放器内核 ----
     MediaPlayer {
         id: player
