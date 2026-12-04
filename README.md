@@ -114,6 +114,38 @@ powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
   - `StudyPlayer-windows-x64-installer`：安装包，装完即可双击 .mp4 打开
 - 版本号：工作流里的 `APP_VERSION`（通过 `/DAppVersion` 传给 Inno Setup）
 
+## 本地打包（不走 GitHub，适合网络慢的环境）
+
+一键脚本，效果与 CI 完全相同：CMake 编译 → `windeployqt` → zip →（可选）Inno 安装包。
+
+```bash
+# 命令行
+scripts\package-win.bat
+
+# 或直接调 PowerShell（支持参数）
+powershell -ExecutionPolicy Bypass -File scripts\package-win.ps1 -Version 0.2.0 -Clean
+```
+
+参数：
+
+| 参数 | 作用 |
+|---|---|
+| `-QtPath` | 指定 Qt 目录；默认取 `$env:QTDIR`，否则自动找 `C:\Qt\5.*\msvc*_64` 最新版 |
+| `-Version` | 安装包版本号，默认 `0.1.0` |
+| `-SkipInstaller` | 只打 zip，不编安装包 |
+| `-Clean` | 先清空 `build-package/`、`dist/` |
+
+产物：
+
+- `StudyPlayer-windows-x64.zip` —— 解压即用
+- `dist-installer\StudyPlayer-<版本>-setup.exe` —— 需要先装 Inno Setup 6：
+  ```powershell
+  winget install -e --id JRSoftware.InnoSetup
+  ```
+  没装时脚本会跳过安装包并给出提示，zip 不受影响。
+
+脚本本身用 CMake 默认生成器（自动选本机 Visual Studio），无需手动配置 vcvars 环境。
+
 ## 后续规划（Roadmap）
 
 - [ ] 播放列表 / 多文件切换
