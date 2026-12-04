@@ -13,7 +13,10 @@
 ; Per-user install (no admin prompt) -> HKA means HKEY_CURRENT_USER.
 
 #define AppName "StudyPlayer"
-#define AppVersion "0.1.0"
+; 版本号可被命令行覆盖：ISCC.exe /DAppVersion=1.2.3 ...
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #define AppExe "StudyPlayer.exe"
 #define ProgId "StudyPlayer.Video"
 #define VideoExt ".mp4"
@@ -29,6 +32,7 @@ OutputBaseFilename={#AppName}-{#AppVersion}-setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest
+UninstallDisplayIcon={app}\{#AppExe}
 ; Let Windows know associations changed, so Explorer refreshes icons / "Open with"
 ChangesAssociations=yes
 

@@ -98,10 +98,21 @@ powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
 
 ## CI/CD 自动打包
 
-使用 GitHub Actions，在每次 push / PR / 手动触发时自动在 Windows 上完成：安装 Qt 5.15.2 → CMake 编译 → `windeployqt` 收集依赖 → 打包 zip → 上传 artifact。
+使用 GitHub Actions，在每次 push / PR / 手动触发时自动在 Windows 上完成：
+
+```
+安装 Qt 5.15.2 → CMake 编译 → windeployqt 收集依赖
+  → 打包 zip（免安装版）
+  → Inno Setup 编译安装包（安装时写入 .mp4 文件关联）
+  → 两个产物上传 artifact
+```
 
 - 工作流文件：[.github/workflows/build-windows.yml](.github/workflows/build-windows.yml)
-- 产物下载：仓库 Actions 页 → 某次运行 → Artifacts 里下载 `StudyPlayer-windows-x64.zip`
+- 安装包脚本：[packaging/StudyPlayer.iss](packaging/StudyPlayer.iss)
+- 产物下载：仓库 Actions 页 → 某次运行 → Artifacts
+  - `StudyPlayer-windows-x64.zip`：解压即用
+  - `StudyPlayer-windows-x64-installer`：安装包，装完即可双击 .mp4 打开
+- 版本号：工作流里的 `APP_VERSION`（通过 `/DAppVersion` 传给 Inno Setup）
 
 ## 后续规划（Roadmap）
 
