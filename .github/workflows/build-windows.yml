@@ -1,0 +1,49 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt 5.15.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2019_64'
+          modules: 'qtdeclarative qtmultimedia'
+          cache: true
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Deploy Qt dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/StudyPlayer.exe dist/
+          windeployqt --release --compiler-runtime --qmldir qml dist/StudyPlayer.exe
+
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\* -DestinationPath StudyPlayer-windows-x64.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyPlayer-windows-x64
+          path: StudyPlayer-windows-x64.zip
+          if-no-files-found: error
