@@ -22,7 +22,9 @@ endif()
 # 需要安装 Qt 5 的 Multimedia 模块（播放器依赖它）
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
 
-add_executable(StudyPlayer
+# WIN32：生成 Windows GUI 子系统程序（而不是控制台程序），
+# 否则双击 exe 会额外弹出一个黑色命令行窗口。
+add_executable(StudyPlayer WIN32
     src/main.cpp
     src/singleinstance.cpp
     src/singleinstance.h
