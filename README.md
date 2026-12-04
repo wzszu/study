@@ -1,6 +1,6 @@
 # 简易播放器（Study Player）
 
-![Windows Build](https://github.com/wzszu/study/actions/workflows/build-windows.yml/badge.svg)
+![CI](https://github.com/wzszu/study/actions/workflows/build.yml/badge.svg)
 
 一个基于 **Qt 5 + QML** 的简易视频播放器，是「视频剪辑软件」项目的第一步。目标是先跑通播放、暂停、进度拖动、音量控制、拖拽打开等基础能力，再逐步加入剪辑功能。
 
@@ -96,23 +96,37 @@ powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
 
 崩溃残留在共享内存里的「假主实例」也能识别：连接探测失败时清理残留段并接管。
 
-## CI/CD 自动打包
+## CI/CD 自动打包（Windows + macOS）
 
-使用 GitHub Actions，在每次 push / PR / 手动触发时自动在 Windows 上完成：
+GitHub Actions 在每次 push / PR / 手动触发时并行构建两个平台：
 
 ```
-安装 Qt 5.15.2 → CMake 编译 → windeployqt 收集依赖
-  → 打包 zip（免安装版）
-  → Inno Setup 编译安装包（安装时写入 .mp4 文件关联）
-  → 两个产物上传 artifact
+Windows                         macOS
+安装 Qt 5.15.2                 安装 Qt 5.15.2（clang_64，先装 Rosetta）
+→ CMake 编译                   → CMake 编译 .app
+→ windeployqt                  → macdeployqt
+→ 打包 zip                     → ad-hoc 签名
+→ Inno Setup 安装包            → 打 dmg
+→ 上传 artifact                → 上传 artifact
 ```
 
-- 工作流文件：[.github/workflows/build-windows.yml](.github/workflows/build-windows.yml)
+打 **`v*` tag** 时会额外运行 Release 任务，把两平台的产物自动发布到 GitHub Release：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+- 工作流文件：[.github/workflows/build.yml](.github/workflows/build.yml)
 - 安装包脚本：[packaging/StudyPlayer.iss](packaging/StudyPlayer.iss)
-- 产物下载：仓库 Actions 页 → 某次运行 → Artifacts
+- 产物（Actions → 某次运行 → Artifacts / Releases）：
   - `StudyPlayer-windows-x64.zip`：解压即用
   - `StudyPlayer-windows-x64-installer`：安装包，装完即可双击 .mp4 打开
-- 版本号：工作流里的 `APP_VERSION`（通过 `/DAppVersion` 传给 Inno Setup）
+  - `StudyPlayer-macOS-dmg`：dmg，内含未公证的 ad-hoc 签名 app（他人机器需右键打开）
+- 版本号：tag `v0.1.0` 自动取 `0.1.0`；非 tag 构建默认 `0.1.0`
+
+> macOS 任务使用 x86_64 的 Qt 5.15.2（Apple Silicon 上经 Rosetta 运行）；
+> 正式对外分发仍需 Developer ID 签名 + 公证，详见下文。
 
 ## 双击 .mp4 打开（macOS）
 
