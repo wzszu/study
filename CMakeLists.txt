@@ -13,11 +13,19 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
+# 源码是 UTF-8（含中文注释）。MSVC 默认按系统代码页读取，
+# 中文系统上会被当成 GBK 解析出错误，必须显式指定 /utf-8。
+if (MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # 需要安装 Qt 5 的 Multimedia 模块（播放器依赖它）
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
 
 add_executable(StudyPlayer
     src/main.cpp
+    src/singleinstance.cpp
+    src/singleinstance.h
     qml.qrc
 )
 

@@ -36,6 +36,13 @@ ApplicationWindow {
             loadFile(startupFile)
     }
 
+    // 程序已在运行时再次双击文件：C++ 通过 invokeMethod 调用这里
+    function openFileFromShell(url) {
+        if (url && url.length > 0)
+            loadFile(url)
+        window.requestActivate()
+    }
+
     // ---- 播放器内核 ----
     MediaPlayer {
         id: player

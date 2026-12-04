@@ -81,6 +81,21 @@ powershell -ExecutionPolicy Bypass -File scripts\unregister-file-association.ps1
 > 若双击仍打开别的播放器：右键 → 打开方式 → 选择其他应用 → StudyPlayer →
 > 勾选「始终使用此应用」，只需设置一次。
 
+**发布版**用 Inno Setup 安装包完成同样的事：`packaging/StudyPlayer.iss` 的
+`[Registry]` 段在安装时写入与脚本完全相同的键（对应 Studio 安装包写 `.insv` 关联的做法）。
+
+### 单实例（同一个窗口复用）
+
+程序已运行时再双击视频，**不会开第二个进程**：
+
+1. 主实例用 `QSharedMemory` 标记自己，并 `QLocalServer::listen()` 一个按「应用名 + 用户名」
+   哈希出来的套接字名（防止多用户互相干扰）
+2. 第二个进程创建共享内存失败 → 通过 `QLocalSocket` 把文件路径发给主实例 → 自己退出
+3. 主实例收到路径 → 若界面已就绪直接播放并激活窗口；**若界面还没加载完**，
+   先缓存（对应 Studio 的 `delay_open_files_`），等 QML 就绪后再投递
+
+崩溃残留在共享内存里的「假主实例」也能识别：连接探测失败时清理残留段并接管。
+
 ## CI/CD 自动打包
 
 使用 GitHub Actions，在每次 push / PR / 手动触发时自动在 Windows 上完成：安装 Qt 5.15.2 → CMake 编译 → `windeployqt` 收集依赖 → 打包 zip → 上传 artifact。

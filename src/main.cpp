@@ -4,6 +4,9 @@
 #include <QQmlContext>
 #include <QStringList>
 #include <QUrl>
+#include <QVariant>
+
+#include "singleinstance.h"
 
 // 从命令行参数里取第一个真实存在的文件路径。
 // 双击关联文件时，Windows 会用 `StudyPlayer.exe "C:\path\to\video.mp4"` 启动本程序，
@@ -39,20 +42,58 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
+    const QString startupFile = startupFileFromArgs();
+
+    // ---- 单实例：已有主实例时，把文件路径转交给它并退出 ----
+    SingleInstance instance;
+    if (!instance.isPrimary()) {
+        instance.notifyPrimary(startupFile);   // 路径可为空，表示只是再次启动
+        return 0;
+    }
+
     QQmlApplicationEngine engine;
 
-    // 暴露给 QML：双击打开的文件（file:// URL），没有则为空字符串
-    const QString startupFile = startupFileFromArgs();
+    // 首次启动（主实例自己的命令行参数）通过上下文属性交给 QML
     engine.rootContext()->setContextProperty(
         QStringLiteral("startupFile"),
         startupFile.isEmpty() ? QString() : QUrl::fromLocalFile(startupFile).toString());
 
+    // 把文件路径投给已加载的 QML：返回 false 表示界面还没起来
+    auto deliverToQml = [&engine](const QString &path) -> bool {
+        if (engine.rootObjects().isEmpty())
+            return false;
+        QMetaObject::invokeMethod(engine.rootObjects().constFirst(),
+                                  "openFileFromShell",
+                                  Q_ARG(QVariant, QUrl::fromLocalFile(path).toString()));
+        return true;
+    };
+
+    // 二次启动发来的路径：界面已就绪就直接播放，否则先缓存（对应 Studio 里 delay_open_files_ 的思路）
+    QString pendingFile;
+    bool hasPendingFile = false;
+
+    QObject::connect(&instance, &SingleInstance::fileRequested, &app,
+                     [&pendingFile, &hasPendingFile, &deliverToQml](const QString &path) {
+                         if (!deliverToQml(path)) {
+                             pendingFile = path;
+                             hasPendingFile = true;
+                         }
+                     });
+
     const QUrl url(QStringLiteral("qrc:/qml/Main.qml"));
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-                     &app, [url](QObject *obj, const QUrl &objUrl) {
-                         if (!obj && url == objUrl)
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app,
+                     [url, &pendingFile, &hasPendingFile, &deliverToQml](QObject *obj,
+                                                                        const QUrl &objUrl) {
+                         if (!obj && url == objUrl) {
                              QCoreApplication::exit(-1);
-                     }, Qt::QueuedConnection);
+                             return;
+                         }
+                         if (obj && objUrl == url && hasPendingFile) {
+                             deliverToQml(pendingFile);
+                             hasPendingFile = false;
+                         }
+                     },
+                     Qt::QueuedConnection);
     engine.load(url);
 
     return app.exec();
